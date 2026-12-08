@@ -10,9 +10,9 @@ import de.ollie.healthtracker.core.service.model.WeightMeasurement;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -20,12 +20,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class WeightChartDataProviderTest {
 
 	private static final int WINDOW_DAYS = 31;
+	private static final double BODY_HEIGHT_METERS = 2.0;
 
 	@Mock
 	private WeightMeasurementHistoryService weightMeasurementHistoryService;
 
-	@InjectMocks
 	private WeightChartDataProvider unitUnderTest;
+
+	@BeforeEach
+	void setUp() {
+		unitUnderTest = new WeightChartDataProvider(weightMeasurementHistoryService, BODY_HEIGHT_METERS);
+	}
 
 	private WeightMeasurement measurement(LocalDate date, double kg) {
 		return new WeightMeasurement().setDateOfRecording(date).setKg(BigDecimal.valueOf(kg));
@@ -41,6 +46,29 @@ class WeightChartDataProviderTest {
 		List<WeightChartData> result = unitUnderTest.create(WINDOW_DAYS);
 		// Check
 		assertEquals(81.0, result.get(0).kg(), 0.0001);
+	}
+
+	@Test
+	void computesTheBodyMassIndexFromTheConfiguredHeight() {
+		// Prepare
+		when(weightMeasurementHistoryService.findAllOfLastDays(anyInt()))
+			.thenReturn(List.of(measurement(LocalDate.now(), 80.0)));
+		// Run
+		List<WeightChartData> result = unitUnderTest.create(WINDOW_DAYS);
+		// Check
+		assertEquals(20.0, result.get(0).bmi(), 0.0001);
+	}
+
+	@Test
+	void leavesTheBodyMassIndexAtZeroWhenNoHeightIsConfigured() {
+		// Prepare
+		WeightChartDataProvider withoutHeight = new WeightChartDataProvider(weightMeasurementHistoryService, 0.0);
+		when(weightMeasurementHistoryService.findAllOfLastDays(anyInt()))
+			.thenReturn(List.of(measurement(LocalDate.now(), 80.0)));
+		// Run
+		List<WeightChartData> result = withoutHeight.create(WINDOW_DAYS);
+		// Check
+		assertEquals(0.0, result.get(0).bmi(), 0.0001);
 	}
 
 	@Test

@@ -22,6 +22,8 @@ public class WeightChartJComponent extends JComponent {
 	private static final int DEFAULT_DAYS = 31;
 	private static final double DEFAULT_MIN_WEIGHT = 70.0;
 	private static final double DEFAULT_MAX_WEIGHT = 100.0;
+	private static final double DEFAULT_BMI_NORMAL_LOWER_BOUND = 18.5;
+	private static final double DEFAULT_BMI_NORMAL_UPPER_BOUND = 25.0;
 
 	private final WeightChartRenderer renderer = new WeightChartRenderer();
 	private List<WeightChartData> data = new ArrayList<>();
@@ -29,6 +31,8 @@ public class WeightChartJComponent extends JComponent {
 	private LocalDate windowEndDate = LocalDate.now();
 	private double minWeight = DEFAULT_MIN_WEIGHT;
 	private double maxWeight = DEFAULT_MAX_WEIGHT;
+	private double bmiNormalLowerBound = DEFAULT_BMI_NORMAL_LOWER_BOUND;
+	private double bmiNormalUpperBound = DEFAULT_BMI_NORMAL_UPPER_BOUND;
 
 	public WeightChartJComponent() {
 		setPreferredSize(new Dimension(640, 400));
@@ -57,6 +61,13 @@ public class WeightChartJComponent extends JComponent {
 		repaint();
 	}
 
+	/** Configures the BMI normal-weight bounds drawn as reference lines on the BMI axis and repaints. A bound <= 0 hides its line. */
+	public void setBmiNormalRange(double bmiNormalLowerBound, double bmiNormalUpperBound) {
+		this.bmiNormalLowerBound = bmiNormalLowerBound;
+		this.bmiNormalUpperBound = bmiNormalUpperBound;
+		repaint();
+	}
+
 	@Override
 	protected void paintComponent(Graphics g) {
 		super.paintComponent(g);
@@ -67,7 +78,18 @@ public class WeightChartJComponent extends JComponent {
 				g2.setColor(getBackground());
 				g2.fillRect(0, 0, getWidth(), getHeight());
 			}
-			renderer.render(g2, getWidth(), getHeight(), data, days, windowEndDate, minWeight, maxWeight);
+			renderer.render(
+				g2,
+				getWidth(),
+				getHeight(),
+				data,
+				days,
+				windowEndDate,
+				minWeight,
+				maxWeight,
+				bmiNormalLowerBound,
+				bmiNormalUpperBound
+			);
 		} finally {
 			g2.dispose();
 		}
