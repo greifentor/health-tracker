@@ -40,6 +40,7 @@ class BodyTemperatureChartRenderer {
 	private static final Color COLOR_GRID = new Color(0xE0E0E0);
 	private static final Color COLOR_TEMPERATURE = new Color(0xC0392B);
 	private static final Color COLOR_REFERENCE = new Color(0x27AE60);
+	private static final Color COLOR_REFERENCE_BAND = new Color(39, 174, 96, 30);
 	private static final Color COLOR_STATUS_BACKGROUND = new Color(0xE0E0E0);
 	private static final Color COLOR_STATUS_BELOW = new Color(0x2980B9);
 	private static final Color COLOR_STATUS_NORMAL = new Color(0x27AE60);
@@ -249,9 +250,10 @@ class BodyTemperatureChartRenderer {
 	}
 
 	/**
-	 * Draws, per day, a short horizontal green segment at that day's regular minimum and maximum (the minimum of the
-	 * minima and the maximum of the maxima of the points of measurement used). A segment is only drawn when the day has
-	 * the respective value and it falls within [min, max].
+	 * Shades the regular temperature range across the measured days: the area between the line of the daily regular minima
+	 * and the line of the daily regular maxima (per day the minimum of the minima and the maximum of the maxima of the
+	 * points of measurement used that day) is filled with a translucent green band, and both boundary lines are drawn. Only
+	 * days with a known range contribute.
 	 */
 	private void drawRangeBand(
 		Graphics2D g2,
@@ -264,34 +266,69 @@ class BodyTemperatureChartRenderer {
 		double min,
 		double max
 	) {
-		double spacing = days > 1 ? (double) (plotRight - plotLeft) / (days - 1) : (plotRight - plotLeft);
-		int half = Math.max(1, (int) Math.round(spacing / 2));
-		g2.setColor(COLOR_REFERENCE);
-		g2.setStroke(REFERENCE_STROKE);
-		for (BodyTemperatureChartData entry : data) {
-			int center = xForDay(plotLeft, plotRight, entry.day(), days);
-			int left = Math.max(plotLeft, center - half);
-			int right = Math.min(plotRight, center + half);
-			drawRangeSegment(g2, left, right, plotTop, plotBottom, min, max, entry.minCelsius());
-			drawRangeSegment(g2, left, right, plotTop, plotBottom, min, max, entry.maxCelsius());
-		}
-	}
-
-	private void drawRangeSegment(
-		Graphics2D g2,
-		int left,
-		int right,
-		int plotTop,
-		int plotBottom,
-		double min,
-		double max,
-		Double value
-	) {
-		if (value == null || value < min || value > max) {
+		List<BodyTemperatureChartData> ranged = rangedEntries(data);
+		if (ranged.isEmpty()) {
 			return;
 		}
-		int y = yForTemperature(value, plotTop, plotBottom, min, max);
-		g2.drawLine(left, y, right, y);
+		int size = ranged.size();
+		int[] xs = new int[size];
+		int[] yMin = new int[size];
+		int[] yMax = new int[size];
+		for (int i = 0; i < size; i++) {
+			BodyTemperatureChartData entry = ranged.get(i);
+			xs[i] = xForDay(plotLeft, plotRight, entry.day(), days);
+			yMin[i] = yForTemperature(entry.minCelsius(), plotTop, plotBottom, min, max);
+			yMax[i] = yForTemperature(entry.maxCelsius(), plotTop, plotBottom, min, max);
+		}
+		fillRangeArea(g2, xs, yMin, yMax, plotLeft, plotRight, days);
+		g2.setColor(COLOR_REFERENCE);
+		g2.setStroke(REFERENCE_STROKE);
+		drawPolyline(g2, xs, yMin);
+		drawPolyline(g2, xs, yMax);
+	}
+
+	private List<BodyTemperatureChartData> rangedEntries(List<BodyTemperatureChartData> data) {
+		List<BodyTemperatureChartData> ranged = new ArrayList<>();
+		for (BodyTemperatureChartData entry : data) {
+			if (hasRange(entry)) {
+				ranged.add(entry);
+			}
+		}
+		return ranged;
+	}
+
+	private boolean hasRange(BodyTemperatureChartData entry) {
+		return entry.minCelsius() != null && entry.maxCelsius() != null;
+	}
+
+	private void fillRangeArea(Graphics2D g2, int[] xs, int[] yMin, int[] yMax, int plotLeft, int plotRight, int days) {
+		g2.setColor(COLOR_REFERENCE_BAND);
+		if (xs.length == 1) {
+			double spacing = days > 1 ? (double) (plotRight - plotLeft) / (days - 1) : (plotRight - plotLeft);
+			int half = Math.max(1, (int) Math.round(spacing / 2));
+			int left = Math.max(plotLeft, xs[0] - half);
+			int right = Math.min(plotRight, xs[0] + half);
+			g2.fillRect(left, yMax[0], right - left, yMin[0] - yMax[0]);
+			return;
+		}
+		int size = xs.length;
+		int[] polygonX = new int[2 * size];
+		int[] polygonY = new int[2 * size];
+		for (int i = 0; i < size; i++) {
+			polygonX[i] = xs[i];
+			polygonY[i] = yMax[i];
+		}
+		for (int i = 0; i < size; i++) {
+			polygonX[size + i] = xs[size - 1 - i];
+			polygonY[size + i] = yMin[size - 1 - i];
+		}
+		g2.fillPolygon(polygonX, polygonY, 2 * size);
+	}
+
+	private void drawPolyline(Graphics2D g2, int[] xs, int[] ys) {
+		for (int i = 1; i < xs.length; i++) {
+			g2.drawLine(xs[i - 1], ys[i - 1], xs[i], ys[i]);
+		}
 	}
 
 	private void drawLegend(Graphics2D g2, int x, int y) {

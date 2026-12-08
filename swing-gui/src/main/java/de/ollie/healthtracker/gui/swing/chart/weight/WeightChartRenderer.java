@@ -24,7 +24,7 @@ import java.util.Optional;
 class WeightChartRenderer {
 
 	private static final int PADDING_LEFT = 48;
-	private static final int PADDING_RIGHT = 20;
+	private static final int PADDING_RIGHT = 52;
 	private static final int PADDING_TOP = 20;
 	private static final int PADDING_BOTTOM = 44;
 	private static final int LEGEND_HEIGHT = 24;
@@ -36,7 +36,18 @@ class WeightChartRenderer {
 	private static final Color COLOR_AXIS = Color.DARK_GRAY;
 	private static final Color COLOR_GRID = new Color(0xE0E0E0);
 	private static final Color COLOR_WEIGHT = new Color(0x2980B9);
+	private static final Color COLOR_BMI = new Color(0xE67E22);
+	private static final Color COLOR_BMI_NORMAL_LINE = new Color(0x27AE60);
+	private static final Color COLOR_BMI_NORMAL_BAND = new Color(39, 174, 96, 28);
 	private static final Stroke SERIES_STROKE = new BasicStroke(2f);
+	private static final Stroke BOUND_STROKE = new BasicStroke(
+		1f,
+		BasicStroke.CAP_BUTT,
+		BasicStroke.JOIN_MITER,
+		1f,
+		new float[] { 4f, 3f },
+		0f
+	);
 	private static final Stroke TREND_STROKE = new BasicStroke(
 		1.5f,
 		BasicStroke.CAP_BUTT,
@@ -54,7 +65,9 @@ class WeightChartRenderer {
 		int days,
 		LocalDate windowEndDate,
 		double minWeight,
-		double maxWeight
+		double maxWeight,
+		double bmiNormalLowerBound,
+		double bmiNormalUpperBound
 	) {
 		int plotLeft = PADDING_LEFT;
 		int plotRight = width - PADDING_RIGHT;
@@ -70,7 +83,155 @@ class WeightChartRenderer {
 		g2.drawLine(plotLeft, plotBottom, plotRight, plotBottom);
 		drawWeightLine(g2, plotLeft, plotRight, plotTop, plotBottom, data, days, minWeight, maxWeight);
 		drawTrend(g2, plotLeft, plotRight, plotTop, plotBottom, data, days, minWeight, maxWeight);
-		drawLegend(g2, plotLeft, height - LEGEND_HEIGHT);
+		boolean bmiPresent = hasBmi(data);
+		boolean normalRangePresent = false;
+		if (bmiPresent) {
+			normalRangePresent =
+				drawBmiAxisAndLine(
+					g2,
+					plotLeft,
+					plotRight,
+					plotTop,
+					plotBottom,
+					data,
+					days,
+					bmiNormalLowerBound,
+					bmiNormalUpperBound
+				);
+		}
+		drawLegend(g2, plotLeft, height - LEGEND_HEIGHT, bmiPresent, normalRangePresent);
+	}
+
+	private boolean hasBmi(List<WeightChartData> data) {
+		return data.stream().anyMatch(entry -> entry.bmi() > 0);
+	}
+
+	private boolean drawBmiAxisAndLine(
+		Graphics2D g2,
+		int plotLeft,
+		int plotRight,
+		int plotTop,
+		int plotBottom,
+		List<WeightChartData> data,
+		int days,
+		double bmiNormalLowerBound,
+		double bmiNormalUpperBound
+	) {
+		double[] range = bmiRange(data, bmiNormalLowerBound, bmiNormalUpperBound);
+		double min = range[0];
+		double max = range[1];
+		double step = range[2];
+		if (max <= min) {
+			return false;
+		}
+		boolean normalRangePresent = drawBmiNormalRange(
+			g2,
+			plotLeft,
+			plotRight,
+			plotTop,
+			plotBottom,
+			min,
+			max,
+			bmiNormalLowerBound,
+			bmiNormalUpperBound
+		);
+		FontMetrics fm = g2.getFontMetrics();
+		g2.setColor(COLOR_AXIS);
+		g2.drawLine(plotRight, plotTop, plotRight, plotBottom);
+		for (double value = Math.ceil(min / step) * step; value <= max + 1e-9; value += step) {
+			int y = yForWeight(value, plotTop, plotBottom, min, max);
+			g2.setColor(COLOR_BMI);
+			g2.drawString(formatValue(value), plotRight + HGAP, y + fm.getAscent() / 2 - 1);
+		}
+		List<Point> points = new ArrayList<>();
+		for (WeightChartData entry : data) {
+			if (entry.bmi() <= 0) {
+				continue;
+			}
+			int x = xForDay(plotLeft, plotRight, entry.day(), days);
+			int y = yForWeight(entry.bmi(), plotTop, plotBottom, min, max);
+			points.add(new Point(x, y));
+		}
+		g2.setColor(COLOR_BMI);
+		g2.setStroke(SERIES_STROKE);
+		for (int i = 1; i < points.size(); i++) {
+			Point from = points.get(i - 1);
+			Point to = points.get(i);
+			g2.drawLine(from.x, from.y, to.x, to.y);
+		}
+		for (Point point : points) {
+			g2.fillOval(point.x - MARKER_RADIUS, point.y - MARKER_RADIUS, 2 * MARKER_RADIUS, 2 * MARKER_RADIUS);
+		}
+		return normalRangePresent;
+	}
+
+	private boolean drawBmiNormalRange(
+		Graphics2D g2,
+		int plotLeft,
+		int plotRight,
+		int plotTop,
+		int plotBottom,
+		double min,
+		double max,
+		double lowerBound,
+		double upperBound
+	) {
+		boolean lowerVisible = isBoundVisible(lowerBound, min, max);
+		boolean upperVisible = isBoundVisible(upperBound, min, max);
+		if (!lowerVisible && !upperVisible) {
+			return false;
+		}
+		if (lowerVisible && upperVisible && upperBound > lowerBound) {
+			int yTop = yForWeight(upperBound, plotTop, plotBottom, min, max);
+			int yBottom = yForWeight(lowerBound, plotTop, plotBottom, min, max);
+			g2.setColor(COLOR_BMI_NORMAL_BAND);
+			g2.fillRect(plotLeft, yTop, plotRight - plotLeft, yBottom - yTop);
+		}
+		g2.setStroke(BOUND_STROKE);
+		g2.setColor(COLOR_BMI_NORMAL_LINE);
+		if (lowerVisible) {
+			drawBoundLine(g2, plotLeft, plotRight, yForWeight(lowerBound, plotTop, plotBottom, min, max));
+		}
+		if (upperVisible) {
+			drawBoundLine(g2, plotLeft, plotRight, yForWeight(upperBound, plotTop, plotBottom, min, max));
+		}
+		return true;
+	}
+
+	private void drawBoundLine(Graphics2D g2, int plotLeft, int plotRight, int y) {
+		g2.drawLine(plotLeft, y, plotRight, y);
+	}
+
+	private boolean isBoundVisible(double bound, double min, double max) {
+		return bound > 0 && bound >= min && bound <= max;
+	}
+
+	private double[] bmiRange(List<WeightChartData> data, double lowerBound, double upperBound) {
+		double min = Double.MAX_VALUE;
+		double max = -Double.MAX_VALUE;
+		if (lowerBound > 0) {
+			min = Math.min(min, lowerBound);
+			max = Math.max(max, lowerBound);
+		}
+		if (upperBound > 0) {
+			min = Math.min(min, upperBound);
+			max = Math.max(max, upperBound);
+		}
+		for (WeightChartData entry : data) {
+			if (entry.bmi() <= 0) {
+				continue;
+			}
+			min = Math.min(min, entry.bmi());
+			max = Math.max(max, entry.bmi());
+		}
+		if (max <= min) {
+			min = min - 1;
+			max = max + 1;
+		}
+		double step = niceStep((max - min) / TARGET_VALUE_GRID_LINES);
+		double axisMin = Math.floor(min / step) * step;
+		double axisMax = Math.ceil(max / step) * step;
+		return new double[] { axisMin, axisMax, step };
 	}
 
 	/** Horizontal grid lines and the right-aligned y-axis value labels at "nice" steps within [min, max]. */
@@ -201,13 +362,36 @@ class WeightChartRenderer {
 		g2.drawLine(x1, y1, x2, y2);
 	}
 
-	private void drawLegend(Graphics2D g2, int x, int y) {
+	private void drawLegend(Graphics2D g2, int x, int y, boolean bmiPresent, boolean normalRangePresent) {
 		FontMetrics fm = g2.getFontMetrics();
 		int swatch = fm.getAscent();
-		g2.setColor(COLOR_WEIGHT);
-		g2.fillRect(x, y + (LEGEND_HEIGHT - swatch) / 2, swatch, swatch);
+		int baseline = y + (LEGEND_HEIGHT + fm.getAscent()) / 2 - 1;
+		int swatchTop = y + (LEGEND_HEIGHT - swatch) / 2;
+		int entryX = drawLegendEntry(g2, x, swatchTop, baseline, swatch, COLOR_WEIGHT, "Weight (kg)");
+		if (!bmiPresent) {
+			return;
+		}
+		entryX = drawLegendEntry(g2, entryX, swatchTop, baseline, swatch, COLOR_BMI, "BMI");
+		if (normalRangePresent) {
+			drawLegendEntry(g2, entryX, swatchTop, baseline, swatch, COLOR_BMI_NORMAL_LINE, "BMI-Normalbereich");
+		}
+	}
+
+	private int drawLegendEntry(
+		Graphics2D g2,
+		int x,
+		int swatchTop,
+		int baseline,
+		int swatch,
+		Color color,
+		String label
+	) {
+		FontMetrics fm = g2.getFontMetrics();
+		g2.setColor(color);
+		g2.fillRect(x, swatchTop, swatch, swatch);
 		g2.setColor(COLOR_AXIS);
-		g2.drawString("Weight (kg)", x + swatch + HGAP, y + (LEGEND_HEIGHT + fm.getAscent()) / 2 - 1);
+		g2.drawString(label, x + swatch + HGAP, baseline);
+		return x + swatch + HGAP + fm.stringWidth(label) + 2 * HGAP;
 	}
 
 	/** Evenly spaces the days 1..{@code daysInMonth} across the width; a single day is centered. */

@@ -41,6 +41,8 @@ import de.ollie.healthtracker.gui.swing.chart.alcohol.AlcoholChartJInternalFrame
 import de.ollie.healthtracker.gui.swing.chart.bloodpressure.BloodPressureChartData;
 import de.ollie.healthtracker.gui.swing.chart.bloodpressure.BloodPressureChartDataProvider;
 import de.ollie.healthtracker.gui.swing.chart.bloodpressure.BloodPressureChartJInternalFrame;
+import de.ollie.healthtracker.gui.swing.chart.bloodpressure.BloodPressureNormalRange;
+import de.ollie.healthtracker.gui.swing.chart.bloodpressure.BloodPressureNormalRanges;
 import de.ollie.healthtracker.gui.swing.chart.bodytemperature.BodyTemperatureChartData;
 import de.ollie.healthtracker.gui.swing.chart.bodytemperature.BodyTemperatureChartDataProvider;
 import de.ollie.healthtracker.gui.swing.chart.bodytemperature.BodyTemperatureChartJInternalFrame;
@@ -147,6 +149,38 @@ public class HealthTrackerMainFrame extends JFrame implements ActionListener {
 	/** Number of months initially shown on the x-axis of the nutrition chart (ending with the current month), configurable via the {@code chart.window.months} property. */
 	@Value("${chart.window.months:12}")
 	private int chartWindowMonths;
+
+	/** Lower BMI bound of the normal-weight range drawn as a reference line on the weight chart, configurable via the {@code chart.weight.bmi.normal-lower-bound} property. A value <= 0 hides the line. */
+	@Value("${chart.weight.bmi.normal-lower-bound:18.5}")
+	private double bmiNormalLowerBound;
+
+	/** Upper BMI bound of the normal-weight range drawn as a reference line on the weight chart, configurable via the {@code chart.weight.bmi.normal-upper-bound} property. A value <= 0 hides the line. */
+	@Value("${chart.weight.bmi.normal-upper-bound:25.0}")
+	private double bmiNormalUpperBound;
+
+	/** Lower bound (mmHg) of the systolic normal range (WHO: hypotension threshold) drawn on the blood pressure chart, configurable via {@code chart.bloodpressure.systolic.normal-lower-bound}. A value <= 0 hides the line. */
+	@Value("${chart.bloodpressure.systolic.normal-lower-bound:90}")
+	private double systolicNormalLowerBound;
+
+	/** Upper bound (mmHg) of the systolic normal range (WHO: ceiling of normal, before high-normal) drawn on the blood pressure chart, configurable via {@code chart.bloodpressure.systolic.normal-upper-bound}. A value <= 0 hides the line. */
+	@Value("${chart.bloodpressure.systolic.normal-upper-bound:129}")
+	private double systolicNormalUpperBound;
+
+	/** Lower bound (mmHg) of the diastolic normal range (WHO: hypotension threshold) drawn on the blood pressure chart, configurable via {@code chart.bloodpressure.diastolic.normal-lower-bound}. A value <= 0 hides the line. */
+	@Value("${chart.bloodpressure.diastolic.normal-lower-bound:60}")
+	private double diastolicNormalLowerBound;
+
+	/** Upper bound (mmHg) of the diastolic normal range (WHO: ceiling of normal, before high-normal) drawn on the blood pressure chart, configurable via {@code chart.bloodpressure.diastolic.normal-upper-bound}. A value <= 0 hides the line. */
+	@Value("${chart.bloodpressure.diastolic.normal-upper-bound:84}")
+	private double diastolicNormalUpperBound;
+
+	/** Lower bound (1/min) of the pulse normal range drawn on the blood pressure chart, configurable via {@code chart.bloodpressure.pulse.normal-lower-bound}. A value <= 0 hides the line. */
+	@Value("${chart.bloodpressure.pulse.normal-lower-bound:60}")
+	private double pulseNormalLowerBound;
+
+	/** Upper bound (1/min) of the pulse normal range drawn on the blood pressure chart, configurable via {@code chart.bloodpressure.pulse.normal-upper-bound}. A value <= 0 hides the line. */
+	@Value("${chart.bloodpressure.pulse.normal-upper-bound:100}")
+	private double pulseNormalUpperBound;
 
 	/** Application version, injected from the (Maven-filtered) {@code app.version} property, i.e. the pom.xml project version. */
 	@Value("${app.version}")
@@ -329,6 +363,14 @@ public class HealthTrackerMainFrame extends JFrame implements ActionListener {
 			.execute();
 	}
 
+	private BloodPressureNormalRanges bloodPressureNormalRanges() {
+		return new BloodPressureNormalRanges(
+			new BloodPressureNormalRange(systolicNormalLowerBound, systolicNormalUpperBound),
+			new BloodPressureNormalRange(diastolicNormalLowerBound, diastolicNormalUpperBound),
+			new BloodPressureNormalRange(pulseNormalLowerBound, pulseNormalUpperBound)
+		);
+	}
+
 	private void showInitialCharts(
 		List<WeightChartData> weight,
 		List<BloodPressureChartData> bloodPressure,
@@ -345,12 +387,15 @@ public class HealthTrackerMainFrame extends JFrame implements ActionListener {
 				chartWindowDays,
 				70.0,
 				100.0,
+				bmiNormalLowerBound,
+				bmiNormalUpperBound,
 				weightMeasurementChangeNotifier
 			),
 			new BloodPressureChartJInternalFrame(
 				desktopPane,
 				servingPrefetchedFirst(bloodPressure, bloodPressureChartDataProvider::create),
 				chartWindowDays,
+				bloodPressureNormalRanges(),
 				bloodPressureMeasurementChangeNotifier
 			),
 			new BodyTemperatureChartJInternalFrame(
@@ -924,6 +969,7 @@ public class HealthTrackerMainFrame extends JFrame implements ActionListener {
 				desktopPane,
 				bloodPressureChartDataProvider::create,
 				chartWindowDays,
+				bloodPressureNormalRanges(),
 				bloodPressureMeasurementChangeNotifier
 			);
 		} else if (e.getSource() == menuItemFileShowBodyTemperatureChart) {
@@ -966,6 +1012,8 @@ public class HealthTrackerMainFrame extends JFrame implements ActionListener {
 				chartWindowDays,
 				70.0,
 				100.0,
+				bmiNormalLowerBound,
+				bmiNormalUpperBound,
 				weightMeasurementChangeNotifier
 			);
 		} else if (e.getSource() == menuItemFileQuit) {

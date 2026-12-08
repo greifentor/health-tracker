@@ -7,17 +7,26 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 
 /**
  * Builds the {@link WeightChartData} for the weight chart from the measurement history: one data point per day of the
- * window, holding the average weight of that day.
+ * window, holding the average weight of that day and the body mass index derived from it using the configured body
+ * height ({@code chart.weight.body-height-meters}).
  */
 @Named
-@RequiredArgsConstructor
 public class WeightChartDataProvider {
 
 	private final WeightMeasurementHistoryService weightMeasurementHistoryService;
+	private final double bodyHeightMeters;
+
+	public WeightChartDataProvider(
+		WeightMeasurementHistoryService weightMeasurementHistoryService,
+		@Value("${chart.weight.body-height-meters:0}") double bodyHeightMeters
+	) {
+		this.weightMeasurementHistoryService = weightMeasurementHistoryService;
+		this.bodyHeightMeters = bodyHeightMeters;
+	}
 
 	/** Builds the chart data for the last {@code windowDays} days (ending today): the daily average weight in kg. */
 	public List<WeightChartData> create(int windowDays) {
@@ -35,10 +44,18 @@ public class WeightChartDataProvider {
 				sums[1]++;
 			});
 		List<WeightChartData> result = new ArrayList<>();
-		perDay.forEach((date, sums) ->
-			result.add(new WeightChartData(windowPosition(date, today, windowDays), sums[0] / sums[1]))
-		);
+		perDay.forEach((date, sums) -> {
+			double averageKg = sums[0] / sums[1];
+			result.add(new WeightChartData(windowPosition(date, today, windowDays), averageKg, bodyMassIndex(averageKg)));
+		});
 		return result;
+	}
+
+	private double bodyMassIndex(double kg) {
+		if (bodyHeightMeters <= 0) {
+			return 0;
+		}
+		return kg / (bodyHeightMeters * bodyHeightMeters);
 	}
 
 	/** Maps a date to its 1-based position within the {@code windowDays}-day window ending today (today = last). */

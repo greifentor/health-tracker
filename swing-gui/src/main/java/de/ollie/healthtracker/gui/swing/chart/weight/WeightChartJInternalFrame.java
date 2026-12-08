@@ -37,11 +37,14 @@ public class WeightChartJInternalFrame extends JInternalFrame {
 		int days,
 		double minWeight,
 		double maxWeight,
+		double bmiNormalLowerBound,
+		double bmiNormalUpperBound,
 		WeightMeasurementChangeNotifier changeNotifier
 	) {
 		super("Weight Chart", true, true, true, true);
 		WeightChartJComponent chart = new WeightChartJComponent();
 		chart.setValueRange(minWeight, maxWeight);
+		chart.setBmiNormalRange(bmiNormalLowerBound, bmiNormalUpperBound);
 		JSpinner daysSpinner = new JSpinner(new SpinnerNumberModel(days, MIN_DAYS, MAX_DAYS, 1));
 		Runnable reload = () -> {
 			int selectedDays = ((Number) daysSpinner.getValue()).intValue();

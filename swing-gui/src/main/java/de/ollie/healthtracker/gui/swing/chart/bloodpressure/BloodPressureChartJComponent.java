@@ -22,11 +22,18 @@ public class BloodPressureChartJComponent extends JComponent {
 
 	private static final int DEFAULT_DAYS = 31;
 
+	private static final BloodPressureNormalRanges DEFAULT_NORMAL_RANGES = new BloodPressureNormalRanges(
+		new BloodPressureNormalRange(90, 129),
+		new BloodPressureNormalRange(60, 84),
+		new BloodPressureNormalRange(60, 100)
+	);
+
 	private final BloodPressureChartRenderer renderer = new BloodPressureChartRenderer();
 	private List<BloodPressureChartData> data = new ArrayList<>();
 	private int days = DEFAULT_DAYS;
 	private LocalDate windowEndDate = LocalDate.now();
 	private final Set<String> hiddenSeries = new HashSet<>();
+	private BloodPressureNormalRanges normalRanges = DEFAULT_NORMAL_RANGES;
 
 	public BloodPressureChartJComponent() {
 		setPreferredSize(new Dimension(640, 400));
@@ -45,6 +52,12 @@ public class BloodPressureChartJComponent extends JComponent {
 		this.data = entries;
 		this.days = Math.max(1, days);
 		this.windowEndDate = windowEndDate == null ? LocalDate.now() : windowEndDate;
+		repaint();
+	}
+
+	/** Configures the normal ranges drawn as reference lines with a shaded band per value and repaints. A null argument restores the default ranges. */
+	public void setNormalRanges(BloodPressureNormalRanges normalRanges) {
+		this.normalRanges = normalRanges == null ? DEFAULT_NORMAL_RANGES : normalRanges;
 		repaint();
 	}
 
@@ -68,7 +81,7 @@ public class BloodPressureChartJComponent extends JComponent {
 				g2.setColor(getBackground());
 				g2.fillRect(0, 0, getWidth(), getHeight());
 			}
-			renderer.render(g2, getWidth(), getHeight(), data, days, windowEndDate, hiddenSeries);
+			renderer.render(g2, getWidth(), getHeight(), data, days, windowEndDate, hiddenSeries, normalRanges);
 		} finally {
 			g2.dispose();
 		}

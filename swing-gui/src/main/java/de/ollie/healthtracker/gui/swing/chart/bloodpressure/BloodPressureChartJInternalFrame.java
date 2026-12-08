@@ -36,10 +36,12 @@ public class BloodPressureChartJInternalFrame extends JInternalFrame {
 		JDesktopPane desktopPane,
 		IntFunction<List<BloodPressureChartData>> dataProvider,
 		int days,
+		BloodPressureNormalRanges normalRanges,
 		BloodPressureMeasurementChangeNotifier changeNotifier
 	) {
 		super("Blood Pressure Chart", true, true, true, true);
 		BloodPressureChartJComponent chart = new BloodPressureChartJComponent();
+		chart.setNormalRanges(normalRanges);
 		JSpinner daysSpinner = new JSpinner(new SpinnerNumberModel(days, MIN_DAYS, MAX_DAYS, 1));
 		Runnable reload = () -> {
 			int selectedDays = ((Number) daysSpinner.getValue()).intValue();

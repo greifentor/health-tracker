@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
 /**
@@ -23,6 +24,8 @@ import java.util.function.ToIntFunction;
 class BloodPressureChartGraphRenderer {
 
 	private static final int MARKER_RADIUS = 3;
+
+	private static final int NORMAL_BAND_ALPHA = 30;
 
 	private static final Color COLOR_AXIS = Color.DARK_GRAY;
 	private static final Color COLOR_DISABLED = new Color(0xB0B0B0);
@@ -35,11 +38,29 @@ class BloodPressureChartGraphRenderer {
 		new float[] { 2f, 3f },
 		0f
 	);
+	private static final Stroke BOUND_STROKE = new BasicStroke(
+		1f,
+		BasicStroke.CAP_BUTT,
+		BasicStroke.JOIN_MITER,
+		1f,
+		new float[] { 4f, 3f },
+		0f
+	);
 
 	private static final List<BpSeries> SERIES = List.of(
-		new BpSeries("Systolic", new Color(0xC0392B), BloodPressureChartData::systolic),
-		new BpSeries("Diastolic", new Color(0x2980B9), BloodPressureChartData::diastolic),
-		new BpSeries("Pulse", new Color(0x8E44AD), BloodPressureChartData::pulse)
+		new BpSeries(
+			"Systolic",
+			new Color(0xC0392B),
+			BloodPressureChartData::systolic,
+			BloodPressureNormalRanges::systolic
+		),
+		new BpSeries(
+			"Diastolic",
+			new Color(0x2980B9),
+			BloodPressureChartData::diastolic,
+			BloodPressureNormalRanges::diastolic
+		),
+		new BpSeries("Pulse", new Color(0x8E44AD), BloodPressureChartData::pulse, BloodPressureNormalRanges::pulse)
 	);
 
 	/** The labels of the selectable series, in legend order, for building the visibility toggles. */
@@ -52,8 +73,14 @@ class BloodPressureChartGraphRenderer {
 		int daysInMonth,
 		int legendTop,
 		int legendHeight,
-		Set<String> hiddenSeries
+		Set<String> hiddenSeries,
+		BloodPressureNormalRanges normalRanges
 	) {
+		SERIES.forEach(series -> {
+			if (!hiddenSeries.contains(series.label())) {
+				drawNormalRange(g2, area, series, normalRanges);
+			}
+		});
 		SERIES.forEach(series -> {
 			if (!hiddenSeries.contains(series.label())) {
 				drawSeries(g2, area, data, daysInMonth, series);
@@ -61,6 +88,45 @@ class BloodPressureChartGraphRenderer {
 			}
 		});
 		drawLegend(g2, area.left(), legendTop, legendHeight, hiddenSeries);
+	}
+
+	private void drawNormalRange(Graphics2D g2, PlotArea area, BpSeries series, BloodPressureNormalRanges normalRanges) {
+		if (normalRanges == null) {
+			return;
+		}
+		BloodPressureNormalRange range = series.rangeAccessor().apply(normalRanges);
+		if (range == null) {
+			return;
+		}
+		boolean lowerVisible = isBoundVisible(area, range.lowerBound());
+		boolean upperVisible = isBoundVisible(area, range.upperBound());
+		if (!lowerVisible && !upperVisible) {
+			return;
+		}
+		if (lowerVisible && upperVisible && range.upperBound() > range.lowerBound()) {
+			int yTop = area.yFor((int) Math.round(range.upperBound()));
+			int yBottom = area.yFor((int) Math.round(range.lowerBound()));
+			g2.setColor(bandColor(series.color()));
+			g2.fillRect(area.left(), yTop, area.right() - area.left(), yBottom - yTop);
+		}
+		g2.setColor(series.color());
+		g2.setStroke(BOUND_STROKE);
+		if (lowerVisible) {
+			int y = area.yFor((int) Math.round(range.lowerBound()));
+			g2.drawLine(area.left(), y, area.right(), y);
+		}
+		if (upperVisible) {
+			int y = area.yFor((int) Math.round(range.upperBound()));
+			g2.drawLine(area.left(), y, area.right(), y);
+		}
+	}
+
+	private boolean isBoundVisible(PlotArea area, double bound) {
+		return bound > 0 && bound >= area.minValue() && bound <= area.maxValue();
+	}
+
+	private Color bandColor(Color base) {
+		return new Color(base.getRed(), base.getGreen(), base.getBlue(), NORMAL_BAND_ALPHA);
 	}
 
 	private void drawSeries(
@@ -166,6 +232,11 @@ class BloodPressureChartGraphRenderer {
 		return Math.max(area.minValue(), Math.min(area.maxValue(), value));
 	}
 
-	/** One graph: its legend label, color and the value it reads from a {@link BloodPressureChartData}. */
-	private record BpSeries(String label, Color color, ToIntFunction<BloodPressureChartData> valueAccessor) {}
+	/** One graph: its legend label, color, the value it reads from a {@link BloodPressureChartData} and the normal range it reads from the {@link BloodPressureNormalRanges}. */
+	private record BpSeries(
+		String label,
+		Color color,
+		ToIntFunction<BloodPressureChartData> valueAccessor,
+		Function<BloodPressureNormalRanges, BloodPressureNormalRange> rangeAccessor
+	) {}
 }

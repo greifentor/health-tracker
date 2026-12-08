@@ -34,7 +34,8 @@ class BloodPressureChartRenderer {
 		List<BloodPressureChartData> data,
 		int days,
 		LocalDate windowEndDate,
-		Set<String> hiddenSeries
+		Set<String> hiddenSeries,
+		BloodPressureNormalRanges normalRanges
 	) {
 		PlotArea area = new PlotArea(
 			PADDING_LEFT,
@@ -49,6 +50,6 @@ class BloodPressureChartRenderer {
 		}
 		gridRenderer.draw(g2, area, days, windowEndDate);
 		statusBarRenderer.draw(g2, area, data, days);
-		graphRenderer.draw(g2, area, data, days, height - LEGEND_HEIGHT, LEGEND_HEIGHT, hiddenSeries);
+		graphRenderer.draw(g2, area, data, days, height - LEGEND_HEIGHT, LEGEND_HEIGHT, hiddenSeries, normalRanges);
 	}
 }
